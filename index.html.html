@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Not Defteri: AGNO Hesaplayıcı</title>
+<meta name="claude:search" content="Türk üniversite öğrencileri için AGNO ve dönem ortalaması hesaplayıcı. Ders, kredi ve harf notu girilir; dönem ortalaması ile genel ortalama anında hesaplanır. GPA calculator, 4.0 not sistemi.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#14213d;--mute:#5d6b85;--line:#d5dbe7;--acc:#1f6f5c;--accbg:#dff1ec;--warn:#b3402a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1624;--card:#18223a;--ink:#e8edf7;--mute:#9aa8c4;--line:#2b3856;--acc:#5fd0b0;--accbg:#163a35;--warn:#ff8f77;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font:700 28px/1.2 Georgia,"Times New Roman",serif;margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 20px}
+.result{background:var(--ink);color:var(--bg);border-radius:14px;padding:18px 20px;display:flex;gap:24px;flex-wrap:wrap;margin-bottom:20px}
+.result div{flex:1 1 140px}
+.result small{display:block;opacity:.75;font-size:13px}
+.result b{font:700 40px/1.1 Georgia,serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.prev{display:flex;gap:12px;flex-wrap:wrap}
+.prev label{flex:1 1 150px;font-size:14px;color:var(--mute)}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 72px 84px 40px;gap:8px;margin-bottom:8px;align-items:center}
+.head{font-size:13px;color:var(--mute);margin-bottom:6px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:42px;padding:0 14px}
+button.x{padding:0;color:var(--warn)}
+button.add{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:700}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>AGNO hesaplayıcı</h1>
+<p class="sub">Derslerini, kredilerini ve harf notlarını gir; ortalaman anında güncellensin.</p>
+
+<section class="result" aria-live="polite">
+  <div><small>Dönem ortalaması</small><b id="gano">0.00</b></div>
+  <div><small>Genel ortalama (AGNO)</small><b id="agno">0.00</b></div>
+  <div><small>Toplam kredi</small><b id="kredi">0</b></div>
+</section>
+
+<section class="card">
+  <div class="prev">
+    <label>Önceki AGNO (yoksa boş bırak)<input id="pa" type="number" min="0" max="4" step="0.01" inputmode="decimal" placeholder="örn. 2.85"></label>
+    <label>Önceki toplam kredi<input id="pk" type="number" min="0" step="1" inputmode="numeric" placeholder="örn. 90"></label>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row head"><span>Ders</span><span>Kredi</span><span>Not</span><span></span></div>
+  <div id="rows"></div>
+  <div class="bar">
+    <button class="add" id="add" type="button">Ders ekle</button>
+    <button id="reset" type="button">Hepsini temizle</button>
+  </div>
+</section>
+
+<p class="note">Katsayılar yaygın 4.0 sistemine göre ayarlı: A 4.0, A- 3.7, B+ 3.3, B 3.0, B- 2.7, C+ 2.3, C 2.0, C- 1.7, D+ 1.3, D 1.0, F 0. Okulunun yönetmeliği farklıysa sonucu kontrol et. Girdiğin veriler yalnızca bu tarayıcıda saklanır.</p>
+</main>
+
+<script>
+var G={"A":4,"A-":3.7,"B+":3.3,"B":3,"B-":2.7,"C+":2.3,"C":2,"C-":1.7,"D+":1.3,"D":1,"F":0};
+var KEY="agno-v2", state={prevA:"",prevK:"",courses:[]};
+var rowsEl=document.getElementById("rows");
+
+function load(){
+  try{var s=localStorage.getItem(KEY); if(s){var o=JSON.parse(s); if(o&&Array.isArray(o.courses)) state=o;}}catch(e){}
+  if(!state.courses.length){state.courses=[{n:"Veri Yapıları",k:5,g:"B+"},{n:"Veritabanı Yönetimi",k:4,g:"B"},{n:"",k:3,g:""}];}
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+
+function esc(t){return String(t).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");}
+
+function render(){
+  rowsEl.innerHTML="";
+  state.courses.forEach(function(c,i){
+    var r=document.createElement("div"); r.className="row";
+    var opts='<option value="">—</option>'+Object.keys(G).map(function(k){return '<option'+(c.g===k?' selected':'')+'>'+k+'</option>';}).join("");
+    r.innerHTML='<input aria-label="Ders adı" placeholder="Ders adı" value="'+esc(c.n)+'">'+
+      '<input aria-label="Kredi" type="number" min="0" step="1" inputmode="numeric" value="'+esc(c.k)+'">'+
+      '<select aria-label="Harf notu">'+opts+'</select>'+
+      '<button class="x" type="button" aria-label="Dersi sil">✕</button>';
+    var f=r.children;
+    f[0].oninput=function(){c.n=f[0].value;save();};
+    f[1].oninput=function(){c.k=f[1].value;calc();};
+    f[2].onchange=function(){c.g=f[2].value;calc();};
+    f[3].onclick=function(){state.courses.splice(i,1);render();calc();};
+    rowsEl.appendChild(r);
+  });
+}
+
+function calc(){
+  var pts=0,cr=0;
+  state.courses.forEach(function(c){
+    var k=parseFloat(c.k);
+    if(c.g&&k>0){pts+=G[c.g]*k;cr+=k;}
+  });
+  var gano=cr?pts/cr:0;
+  var pa=parseFloat(state.prevA),pk=parseFloat(state.prevK);
+  var hasPrev=pa>=0&&pk>0;
+  var totalCr=cr+(hasPrev?pk:0);
+  var agno=totalCr?(pts+(hasPrev?pa*pk:0))/totalCr:0;
+  document.getElementById("gano").textContent=gano.toFixed(2);
+  document.getElementById("agno").textContent=agno.toFixed(2);
+  document.getElementById("kredi").textContent=totalCr;
+  save();
+}
+
+var pa=document.getElementById("pa"),pk=document.getElementById("pk");
+pa.oninput=function(){state.prevA=pa.value;calc();};
+pk.oninput=function(){state.prevK=pk.value;calc();};
+document.getElementById("add").onclick=function(){state.courses.push({n:"",k:3,g:""});render();calc();};
+document.getElementById("reset").onclick=function(){state.courses=[{n:"",k:3,g:""}];state.prevA="";state.prevK="";pa.value="";pk.value="";render();calc();};
+
+load();
+pa.value=state.prevA;pk.value=state.prevK;
+render();calc();
+</script>
+</body>
+</html>
